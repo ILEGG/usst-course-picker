@@ -259,7 +259,7 @@
     const basketball=await run({course:'31100040',section:'',teacher:'柏杨'},true);
     check(basketball.includes('31100040-07') && basketball.includes('禁选'),'collapsed basketball search with late instructor');
     tabs[0].click();
-    const theory=await run({course:'毛泽东思想和中国特色社会主义理论体系概论',section:'',teacher:'赵文东',day:'二',hours:'11-13'},true);
+    const theory=await run({course:'毛泽东思想和中国特色社会主义理论体系概论',section:'',teacher:'周老师',day:'二',hours:'11-13'},true);
     check(theory.includes('预检匹配') && theory.includes('32000120-01'),'simulated class by full course name and evening');
     results.textContent+='PASS';
   } catch(e) {

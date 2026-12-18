@@ -49,7 +49,7 @@
   <button id="open">准点选课</button>
   <section hidden>
     <header><strong>准点选课</strong><small id="mode"></small><button id="hide" aria-label="收起">−</button></header>
-    <p>每门课可单独指定分类，按清单顺序切换并查询。班号可留空，展开后按老师和时间筛选。</p>
+    <p>每门课可单独指定分类，按清单顺序查询，切换分类至少间隔 5 秒。班号可留空，展开后按老师和时间筛选。</p>
     <div id="list"></div>
     <button id="add">＋ 添加课程</button> <button id="example" hidden>演练两门课</button> <button id="three" hidden>演练三类</button> <button id="tryWatch" hidden>演练余量</button>
     <label><input type="checkbox" id="autoFill" checked>自动填入查询词（多门课需要）</label>
@@ -74,7 +74,7 @@
   const open = $('#open'), panel = $('section');
   open.onclick = () => {panel.hidden=false;open.hidden=true;if(demo)document.body.classList.add('assistant');};
   $('#hide').onclick = () => {panel.hidden=true;open.hidden=false;if(demo)document.body.classList.remove('assistant');};
-  $('#mode').textContent = (demo ? '离线演练' : '上理工 · 非官方') + (plan?' · 个人版':'') + ' · 0.4.8';
+  $('#mode').textContent = (demo ? '离线演练' : '上理工 · 非官方') + (plan?' · 个人版':'') + ' · 0.4.10';
   const asLocal = t => new Date(t+8*3600000).toISOString().slice(0,19);
   const list=$('#list');
   const fields=['course','category','section','teacher','day','hours'];
@@ -126,7 +126,7 @@
   function describe(t) {
     return [t.category || '启动时所在分类',t.course,t.section,t.teacher,t.day && '周'+t.day,{'1-5':'上午','6-10':'下午','11-13':'晚上'}[t.hours] || (t.hours && t.hours+' 节')].filter(Boolean).join(' / ');
   }
-  const first={course:'31100120',category:'体育分项',teacher:'张琼'};
+  const first={course:'31100120',category:'体育分项',teacher:'林老师'};
   if (plan) {
     plan.forEach(addCard);
     list.scrollTop=0;
@@ -144,12 +144,12 @@
       if (plan && !three) {
         plan.forEach(addCard);
       } else if (plan) {
-        addCard(first);
+        addCard(plan.find(t=>t.category==='体育分项') || first);
         addCard({course:'12101010',category:'学科基础专业课程',section:'06',teacher:'黄松'});
-        addCard({course:'32000120',category:'通识课程',section:'08',teacher:'赵文东'});
+        addCard(plan.find(t=>t.category==='通识课程') || {});
       } else {
         addCard(first);
-        addCard({course:'32000120',category:'学科基础专业课程',teacher:'赵文东',day:'二',hours:'11-13'});
+        addCard({course:'32000120',category:'学科基础专业课程',teacher:'周老师',day:'二',hours:'11-13'});
         if(three) addCard({course:'39850000',category:'通识课程',teacher:'陈老师',day:'二',hours:'11-13'});
       }
       list.scrollTop=0;

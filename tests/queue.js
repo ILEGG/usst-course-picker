@@ -54,10 +54,10 @@
       ui('#example').click();
       ui('#reload').checked=false;
       ui('#start').click();
-      await sleep(8500);
+      await sleep(11500);
       check(clicks()===1 && el('#records').innerText.includes('32000120-01'),'blocked first course yields to second');
       late.textContent='选课';
-      await sleep(2500);
+      await sleep(6000);
       check(clicks()===2 && el('#records').lastElementChild.innerText.includes('31100120-15'),'deferred course handled once after opening');
       check(ui('#results').children.length===2 && [...ui('#results').children].every(r=>r.innerText.includes('页面显示已选')),'deferred result remains on original row');
       check(!sessionStorage.getItem('usst.demo.queue.v4'),'plan cleared after deferred course');
@@ -68,7 +68,7 @@
     check(loads===1,'one actual reload');
     const visits=[];
     el('#query').addEventListener('click',()=>visits.push(CoursePicker.category()+'/'+el('#keyword').value));
-    await sleep(5000);
+    await sleep(8000);
     check(visits.join('|')==='体育分项/31100120|学科基础专业课程/32000120','query only inside each requested tab after reload');
     check(el('#count').textContent==='查询 2 次 · 选课 2 次','two queries and choices');
     const text=el('#records').innerText;

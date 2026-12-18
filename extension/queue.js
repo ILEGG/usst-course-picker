@@ -83,11 +83,12 @@ const CourseQueue = (() => {
         p.pending=true;
         if (!await save(p)) throw Error('cancelled');
       };
-      const done=async(msg,pause,choices,defer,retry)=>{
+      const done=async(msg,pause,choices,defer,retry,abortQueue)=>{
         if (active!==p || leaving) return;
         cancelRun=null;
         p.results[n]=msg;
         ui.result(n,msg);
+        if (abortQueue) return end(p,msg,true);
         if(p.watch){
           if (pause) return end(p,msg,true);
           p.pending=false;

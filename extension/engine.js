@@ -150,6 +150,12 @@ const CoursePicker = (() => {
       /课程名(称)?/.test(compact(el.placeholder)));
   }
   const categories=['学科基础专业课程','通识课程','体育分项'];
+  // Shared by all courses, including separate monitor passes in this document.
+  let nextTabClick=0;
+  const tabInterval=5000;
+  function frequencyWarning() {
+    return /(?:切换|操作|访问|请求|查询|点击).{0,16}频繁|频繁.{0,10}(?:切换|操作|访问|请求|查询|点击)|请勿快速切换/.test(document.body.innerText);
+  }
   const categoryName=s=>s==='学科基础课程' ? categories[0] : categories.includes(s) ? s : '';
   function categoryTabs() {
     const selector='[role=tab],[data-toggle=tab],[data-bs-toggle=tab],.nav-tabs li,.nav-pills li,.tabs li,li.active,[role=tablist] button,[role=tablist] a,.nav-tabs a,.nav-tabs button,.tabs button';
@@ -227,15 +233,17 @@ const CoursePicker = (() => {
     function note(msg) {
       if (last !== msg) report(last = msg);
     }
-    function stop(msg, pause=false, options, defer=false, retry=false) {
+    function stop(msg, pause=false, options, defer=false, retry=false, abortQueue=false) {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
       listObserver?.disconnect();
       window.removeEventListener('pagehide', cancel);
       document.removeEventListener('click', manual, true);
-      done(msg,pause,options,defer,retry);
+      done(msg,pause,options,defer,retry,abortQueue);
     }
+    const stopForLimit=()=>stop('页面提示操作频繁，已停止全部任务。请按学校提示等待。'+
+      (clickedAt?'上次选课结果请手动核对。':''),true,null,false,false,true);
     const revisit=msg=>stop(msg,false,null,false,true);
     function observeList() {
       // Ignore changes in the assistant, clock and search box. Require the results to update.
@@ -272,6 +280,7 @@ const CoursePicker = (() => {
         note('距开始 ' + Math.ceil((when-now)/1000) + ' 秒');
         return Math.min(500,when-now);
       }
+      if (frequencyWarning()) return stopForLimit();
       if (watch && !clickedAt && now-when>=30000)
         return stop('查询或教学班加载超时，已停止监控。请核对登录和页面提示。',true);
       if (!clickedAt && now - when >= 30000 && blockedSince!==null)
@@ -288,18 +297,26 @@ const CoursePicker = (() => {
         }
         const tabs=categoryTabs(), current=category(tabs);
         if (!confirmed) {
-          if (!switchStarted) switchStarted=now;
           const matches=tabs.filter(t=>t.name===requested);
           if (matches.length>1) return stop('发现多个“'+requested+'”标签，未查询。请核对页面。');
           if (current===requested && matches.length===1) {
             confirmed=true;
             note('已确认分类 · '+requested);
           } else {
+            if (!switched && now<nextTabClick) {
+              note('等待分类切换间隔 · '+Math.ceil((nextTabClick-now)/1000)+' 秒');
+              return Math.min(250,nextTabClick-now);
+            }
+            if (!switchStarted) switchStarted=now;
+            if (switched && now-switchStarted>=6000)
+              return stop('分类切换未生效，已停止全部任务。请检查页面提示。',true,null,false,false,true);
             if (now-switchStarted>=6000)
               return stop('未能确认“'+requested+'”分类，已跳过本门，未查询或提交。');
             if (!switched && matches.length===1 && !matches[0].active && switchable(matches[0].el)) {
               switched=true;
               note('正在切换到'+requested+'…');
+              switchStarted=Date.now();
+              nextTabClick=switchStarted+tabInterval;
               matches[0].el.click();
             } else note('等待“'+requested+'”分类可用…');
             return 120;
@@ -440,6 +457,7 @@ const CoursePicker = (() => {
       if (beforeClick) {
         await beforeClick();
         if (finished) return;
+        if (frequencyWarning()) return stopForLimit();
         const check=inspect(target);
         const verified=watch ? firstOpen(check.rows) : check.rows.length===1 && check.rows[0];
         if ((initialCategory && category()!==initialCategory) ||
