@@ -36,10 +36,22 @@ const CourseQueue = (() => {
       if (!p.dry && !p.watch) await state('save',p);
       return active===p && !leaving;
     }
+    // An interrupted login may recover form values only, never a runnable task.
+    function draft(p) {
+      return {draft:true,items:p.items,category:p.category,reloadAtStart:p.reloadAtStart};
+    }
+    async function expired(p) {
+      if (active!==p || leaving) return;
+      halt();
+      await state('save',draft(p));
+      if (active || leaving) return;
+      ui.finish('登录失效，任务已停止。请完成认证并核对已选课程后再启动。',true);
+      ui.authenticate?.();
+    }
     async function end(p,message,warn=false) {
       if (active!==p) return;
       halt();
-      if (!p.dry && (!p.watch || p.watchHandoff)) await state('save',null);
+      if (!demo || (!p.dry && (!p.watch || p.watchHandoff))) await state('save',null);
       ui.finish(message,warn);
     }
     function later(p,ms) {
@@ -47,6 +59,7 @@ const CourseQueue = (() => {
     }
     async function advance(p) {
       if (active!==p || leaving) return;
+      if (CoursePicker.loginExpired()) return expired(p);
       const wait=p.when-Date.now();
       if (wait>0) {
         ui.note((p.watch?'余量监控 · ':'')+'共 '+p.items.length+' 门 · 距开始 '+Math.ceil(wait/1000)+' 秒');
@@ -88,6 +101,7 @@ const CourseQueue = (() => {
         cancelRun=null;
         p.results[n]=msg;
         ui.result(n,msg);
+        if (abortQueue==='expired') return expired(p);
         if (abortQueue) return end(p,msg,true);
         if(p.watch){
           if (pause) return end(p,msg,true);
@@ -137,22 +151,29 @@ const CourseQueue = (() => {
         results:[],index:0,order:items.map((_,i)=>i),deferredAt:{},due:when,pending:false,paused:false};
       active=p;
       ui.begin(p);
-      try {if (await save(p)) later(p,0)} catch {fail()}
+      try {
+        if (!demo && (watch || dry)) await state('save',draft(p));
+        if (active===p && !leaving && await save(p)) later(p,0);
+      } catch {fail()}
     }
     async function restore() {
       try {
         const p=await state('read');
         if (!p || active || leaving) return;
         // Ordinary navigation (including a login redirect) must not silently arm a task.
-        if (performance.getEntriesByType('navigation')[0]?.type!=='reload') {
+        if (p.draft || performance.getEntriesByType('navigation')[0]?.type!=='reload') {
           await state('save',null);
-          ui.finish('已离开原页面，先前的定时任务已停止。',true);
+          if (active || leaving) return;
+          ui.draft?.(draft(p));
+          ui.finish('页面已重新打开，仅恢复清单。请核对账号、已选课程和开抢时间，再手动启动。',true);
           return;
         }
         if (p.watch) {
           await state('save',null);
           if (active || leaving || !p.watchHandoff || p.reload || p.pending) return;
           delete p.watchHandoff;
+          if (!demo) await state('save',draft(p));
+          if (active || leaving) return;
           if (demo && p.demoRelease) document.querySelector('#courses').dataset.release=p.demoRelease;
         }
         p.order ??= p.items.map((_,i)=>i);

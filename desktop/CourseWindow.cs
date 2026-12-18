@@ -26,6 +26,50 @@ internal sealed class CourseWindow : Form
     [DllImport("user32.dll")]
     static extern bool SetProcessDPIAware();
 
+    // Only the official SSO flow may return to course selection. Consume the
+    // redirect before navigating so a rejected session cannot create a loop.
+    sealed class LoginFlow
+    {
+        bool fromCourses, authenticating;
+        static bool At(string url,string endpoint)
+        {
+            Uri u;
+            return Uri.TryCreate(url,UriKind.Absolute,out u) &&
+                u.UserInfo.Length==0 && u.GetLeftPart(UriPartial.Path)==endpoint;
+        }
+        public void Starting(string url,bool user)
+        {
+            if (At(url,SingleSignOn)) { authenticating=true; fromCourses=false; }
+            else if (url.StartsWith("file:",StringComparison.OrdinalIgnoreCase) ||
+                     url.IndexOf("logout",StringComparison.OrdinalIgnoreCase)>=0 ||
+                     url.IndexOf("sloginout",StringComparison.OrdinalIgnoreCase)>=0) {
+                authenticating=fromCourses=false;
+            }
+            else if (user) fromCourses=false;
+        }
+        public string Completed(string url,int statusCode)
+        {
+            bool courses=At(url,SelectUrl.Split('?')[0]);
+            bool login=At(url,School+"xtgl/login_slogin.html");
+            if (fromCourses && (login || (courses && statusCode==401))) {
+                fromCourses=false;
+                authenticating=true;
+                return SingleSignOn;
+            }
+            bool ok=statusCode>=200 && statusCode<300;
+            if (fromCourses && At(url,"https://ids6.usst.edu.cn/authserver/login"))
+                authenticating=true;
+            fromCourses=courses && ok;
+            if (courses || login) authenticating=false;
+            if (authenticating && ok && (At(url,School+"xtgl/index_initMenu.html") ||
+                                         At(url,School+"xtgl/index_initIndex.html"))) {
+                authenticating=false;
+                return SelectUrl;
+            }
+            return null;
+        }
+    }
+
     [STAThread]
     static int Main()
     {
@@ -80,10 +124,10 @@ internal sealed class CourseWindow : Form
         Add("操作说明", delegate {
             MessageBox.Show(this,
                 "1. 点“统一身份认证”，核对 HTTPS 域名 ids6.usst.edu.cn 后手动登录。也可以从“教务处首页”点“教务管理系统”。\n\n"+
-                "2. 打开自主选课，选好课程类别。右下角打开助手，先做只读检查。\n\n"+
+                "2. 识别到认证后的教务首页时会自动打开自主选课。若未跳转，可点“打开自主选课”。\n\n"+
                 "3. 按优先顺序添加课程。班号、教师可留空，支持星期、时段和指定节次。\n\n"+
                 "4. 核对北京时间和学校规定，再启动。保持窗口打开、网络在线且电脑不休眠。\n\n"+
-                "每门最多点一次，最终以学校已选课程为准。关闭软件会结束本次登录环境和任务。",
+                "检测到登录过期会停止任务。重新认证后核对账号和已选课程，再手动启动。关闭窗口会结束会话。",
                 "准点选课 · 使用说明",MessageBoxButtons.OK,MessageBoxIcon.Information);
         },false);
         status.Text = "正在初始化独立浏览器…";
@@ -134,11 +178,24 @@ internal sealed class CourseWindow : Form
             core.Settings.IsPasswordAutosaveEnabled=false;
             core.Settings.IsGeneralAutofillEnabled=false;
             core.Settings.AreHostObjectsAllowed=false;
+            // Observe existing course queries only. Do not request a heartbeat,
+            // read response bodies, cookies, credentials or authentication URLs.
+            core.WebResourceResponseReceived += async delegate(object sender, CoreWebView2WebResourceResponseReceivedEventArgs e) {
+                if (closing || e.Response.StatusCode!=401 ||
+                    !core.Source.StartsWith(SelectUrl.Split('?')[0],StringComparison.Ordinal) ||
+                    !e.Request.Uri.StartsWith(School+"xsxk/",StringComparison.Ordinal)) return;
+                try {
+                    await core.ExecuteScriptAsync("if (location.pathname==='/jwglxt/xsxk/zzxkyzb_cxZzxkYzbIndex.html') document.documentElement.dataset.usstLoginExpired='1'");
+                } catch (InvalidOperationException) { /* The document already navigated. */ }
+                  catch (ExternalException) { /* The browser is closing. */ }
+            };
             // The SSO page can immediately start another navigation to the same
             // address. Completion of the superseded one must not hide the live origin.
             ulong latestNavigation = 0;
+            var loginFlow=new LoginFlow();
             core.NavigationStarting += delegate(object sender, CoreWebView2NavigationStartingEventArgs e) {
                 latestNavigation=e.NavigationId;
+                loginFlow.Starting(e.Uri,e.IsUserInitiated && !e.IsRedirected);
             };
             Action showOrigin = delegate {
                 Uri address;
@@ -149,7 +206,16 @@ internal sealed class CourseWindow : Form
             core.SourceChanged += delegate { showOrigin(); };
             core.NavigationCompleted += delegate(object sender, CoreWebView2NavigationCompletedEventArgs e) {
                 if (e.NavigationId!=latestNavigation) return;
-                if (e.IsSuccess) showOrigin();
+                if (e.IsSuccess || e.HttpStatusCode==401) {
+                    showOrigin();
+                    string next=loginFlow.Completed(core.Source,e.HttpStatusCode);
+                    if (next!=null) {
+                        status.Text=next==SingleSignOn ? "登录已失效，正在进入学校统一身份认证…" : "已返回教务首页，正在打开自主选课…";
+                        Go(next);
+                    }
+                    else if (core.Source.StartsWith("https://ids6.usst.edu.cn/authserver/login",StringComparison.Ordinal))
+                        status.Text="当前站点    https://ids6.usst.edu.cn    |    请按学校要求完成认证，返回后请核对账号及任务。";
+                }
                 else if (e.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled)
                     status.Text="页面加载失败（"+e.WebErrorStatus+"）。请检查校园网络或 VPN 后刷新。";
             };
@@ -190,6 +256,20 @@ internal sealed class CourseWindow : Form
             File.WriteAllText(Path.Combine(assets,"..","check.log"),"PASS · WebView2 · "+outcome+" · 统一身份认证\n"+diagnostic);
             Close();
 #elif CHECK
+            var flow=new LoginFlow();
+            string home=School+"xtgl/index_initMenu.html?layout=default";
+            string localLogin=School+"xtgl/login_slogin.html";
+            if (flow.Completed(SelectUrl,200)!=null || flow.Completed(localLogin,200)!=SingleSignOn ||
+                flow.Completed(localLogin,200)!=null) throw new Exception("Unexpected login loop");
+            flow.Starting(SingleSignOn,false);
+            if (flow.Completed("https://ids6.usst.edu.cn/authserver/login",200)!=null ||
+                flow.Completed(home.Replace("jwgl.usst.edu.cn","other.invalid"),200)!=null ||
+                flow.Completed(home,403)!=null || flow.Completed(home,200)!=SelectUrl ||
+                flow.Completed(home,200)!=null || flow.Completed(SelectUrl,401)!=null)
+                throw new Exception("Incorrect SSO return");
+            flow.Completed(SelectUrl,200);
+            flow.Starting(School+"logout",true);
+            if (flow.Completed(localLogin,200)!=null) throw new Exception("Logout interrupted");
             core.SetVirtualHostNameToFolderMapping("course-sandbox.test",assets,CoreWebView2HostResourceAccessKind.DenyCors);
             Demo();
             await WaitForText("document.querySelector('#keyword') && document.querySelector('#count') ? 'demo' : ''","demo",10);

@@ -61,6 +61,33 @@
     check(stage==='manual','no repeated automatic refresh');
     await sleep(2000);
     check(!queries.length && ui('#cancel').hidden && !sessionStorage.getItem(key),'manual reload does not resume a running monitor');
+    const expired=document.createElement('div');
+    expired.textContent='登录状态已失效，请重新登录';
+    ui('#tryWatch').click();
+    ui('#reload').checked=false;
+    ui('#watch').click();
+    await sleep(500);
+    document.body.append(expired);
+    await sleep(2300);
+    const saved=JSON.parse(sessionStorage.getItem(key));
+    check(queries.length===1 && ui('#cancel').hidden && ui('#status').textContent.includes('登录失效') &&
+      !el('#records').children.length,'session expiry stops polling before a seat opens');
+    check(saved.draft && saved.items[0].course==='12101010' && !saved.when && !saved.watch && !saved.order,
+      'only inactive fields survive session expiry');
+    expired.remove();
+    ui('[data-key=course]').value='dummy';
+    let fields,armed=false;
+    await CourseQueue.create({draft:p=>{fields=p.items},begin:()=>{armed=true},finish:()=>{}}).restore();
+    await sleep(1200);
+    check(!armed && fields[0].section==='01' && queries.length===1 && !sessionStorage.getItem(key),
+      'reauthentication cannot resume clicks or queries');
+    document.documentElement.dataset.usstLoginExpired='1';
+    ui('#tryWatch').click();
+    ui('#watch').click();
+    await sleep(600);
+    check(ui('#cancel').hidden && queries.length===1 && !el('#records').children.length,
+      'HTTP 401 signal stops before first query');
+    delete document.documentElement.dataset.usstLoginExpired;
     out.textContent+='PASS';
   } catch(e) {out.textContent+='FAILED '+e.message+' '+ui('#status').textContent+' '+el('#count').textContent}
 })();

@@ -74,7 +74,7 @@
   const open = $('#open'), panel = $('section');
   open.onclick = () => {panel.hidden=false;open.hidden=true;if(demo)document.body.classList.add('assistant');};
   $('#hide').onclick = () => {panel.hidden=true;open.hidden=false;if(demo)document.body.classList.remove('assistant');};
-  $('#mode').textContent = (demo ? '离线演练' : '上理工 · 非官方') + (plan?' · 个人版':'') + ' · 0.4.13';
+  $('#mode').textContent = (demo ? '离线演练' : '上理工 · 非官方') + (plan?' · 个人版':'') + ' · 0.4.14';
   const asLocal = t => new Date(t+8*3600000).toISOString().slice(0,19);
   const list=$('#list');
   const fields=['course','category','section','teacher','day','hours'];
@@ -189,6 +189,18 @@
   }
   const results=$('#results');
   const queue=CourseQueue.create({
+    authenticate(){
+      if (!demo && window===top && typeof desktopPicker!=='undefined' && desktopPicker)
+        location.assign('https://jwgl.usst.edu.cn/sso/jziotlogin');
+    },
+    draft(p){
+      list.replaceChildren();
+      p.items.forEach(item=>addCard({...item,category:item.category || p.category || ''}));
+      $('#when').value='';
+      $('#autoFill').checked=p.items[0].autoFill;
+      $('#reload').checked=p.reloadAtStart ?? true;
+      results.replaceChildren();
+    },
     begin(p,restored){
       $('#cancel').textContent=p.watch?'停止余量监控':'取消任务';
       if (restored) {

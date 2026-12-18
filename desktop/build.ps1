@@ -27,7 +27,7 @@ $flags=@('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:6500
 $utf8=[Text.UTF8Encoding]::new($false)
 if($LoginCheck){$flags+='/define:LOGIN_CHECK'}
 $panel=Join-Path $assets 'panel.js'
-$code=[IO.File]::ReadAllText($panel)
+$code="const desktopPicker=true;"+[Environment]::NewLine+[IO.File]::ReadAllText($panel)
 if($Personal) {
     $preset=Join-Path $PSScriptRoot 'personal'
     $code=[IO.File]::ReadAllText((Join-Path $preset 'plan.js'))+[Environment]::NewLine+$code

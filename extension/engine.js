@@ -156,6 +156,12 @@ const CoursePicker = (() => {
   function frequencyWarning() {
     return /(?:切换|操作|访问|请求|查询|点击).{0,16}频繁|频繁.{0,10}(?:切换|操作|访问|请求|查询|点击)|请勿快速切换/.test(document.body.innerText);
   }
+  function loginExpired() {
+    // Inspect visible status text only. Never read authentication fields.
+    return document.documentElement.dataset.usstLoginExpired==='1' ||
+      /(?:登录(?:状态|信息)?|会话|身份认证|session)(?:已|已经)?(?:过期|失效|超时|超期|无效)|(?:请|需要)(?:您)?(?:重新|先)登录|未登录|尚未登录/i.test(
+      document.body.innerText.replace(/[ \t]/g,''));
+  }
   const categoryName=s=>s==='学科基础课程' ? categories[0] : categories.includes(s) ? s : '';
   function categoryTabs() {
     const selector='[role=tab],[data-toggle=tab],[data-bs-toggle=tab],.nav-tabs li,.nav-pills li,.tabs li,li.active,[role=tablist] button,[role=tablist] a,.nav-tabs a,.nav-tabs button,.tabs button';
@@ -281,6 +287,7 @@ const CoursePicker = (() => {
         return Math.min(500,when-now);
       }
       if (frequencyWarning()) return stopForLimit();
+      if (loginExpired()) return stop('登录已失效，任务停止。请核对已选课程。',true,null,false,false,'expired');
       if (watch && !clickedAt && now-when>=30000)
         return stop('查询或教学班加载超时，已停止监控。请核对登录和页面提示。',true);
       if (!clickedAt && now - when >= 30000 && blockedSince!==null)
@@ -459,6 +466,7 @@ const CoursePicker = (() => {
         await beforeClick();
         if (finished) return;
         if (frequencyWarning()) return stopForLimit();
+        if (loginExpired()) return stop('登录已失效，未点击选课。',true,null,false,false,'expired');
         const check=inspect(target);
         const verified=watch ? firstOpen(check.rows) : check.rows.length===1 && check.rows[0];
         if ((initialCategory && category()!==initialCategory) ||
@@ -489,5 +497,5 @@ const CoursePicker = (() => {
     timer = setTimeout(tick,0);
     return cancel;
   }
-  return {clean,run,inspect,diagnose,category,categories,period,timeWarning,fitsTime};
+  return {clean,run,inspect,diagnose,category,categories,period,timeWarning,fitsTime,loginExpired};
 })();
