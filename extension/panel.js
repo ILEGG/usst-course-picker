@@ -49,7 +49,7 @@
   <button id="open">准点选课</button>
   <section hidden>
     <header><strong>准点选课</strong><small id="mode"></small><button id="hide" aria-label="收起">−</button></header>
-    <p>每门课可单独指定分类，按清单顺序查询，切换分类至少间隔 3 秒。班号可留空，展开后按老师和时间筛选。</p>
+    <p>每门课可单独指定分类，按清单顺序查询，切换分类至少间隔 2 秒。班号可留空，展开后按老师和时间筛选。</p>
     <div id="list"></div>
     <button id="add">＋ 添加课程</button> <button id="example" hidden>演练两门课</button> <button id="three" hidden>演练三类</button> <button id="tryWatch" hidden>演练余量</button>
     <label><input type="checkbox" id="autoFill" checked>自动填入查询词（多门课需要）</label>
@@ -74,7 +74,7 @@
   const open = $('#open'), panel = $('section');
   open.onclick = () => {panel.hidden=false;open.hidden=true;if(demo)document.body.classList.add('assistant');};
   $('#hide').onclick = () => {panel.hidden=true;open.hidden=false;if(demo)document.body.classList.remove('assistant');};
-  $('#mode').textContent = (demo ? '离线演练' : '上理工 · 非官方') + (plan?' · 个人版':'') + ' · 0.4.11';
+  $('#mode').textContent = (demo ? '离线演练' : '上理工 · 非官方') + (plan?' · 个人版':'') + ' · 0.4.12';
   const asLocal = t => new Date(t+8*3600000).toISOString().slice(0,19);
   const list=$('#list');
   const fields=['course','category','section','teacher','day','hours'];

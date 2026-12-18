@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "准点选课 · 上理工",
-  "version": "0.4.11",
+  "version": "0.4.12",
   "description": "手动登录后，在自主选课页面按优先顺序查询并选择多个指定教学班。非官方工具。",
   "permissions": ["storage"],
   "background": {"service_worker":"worker.js"},
