@@ -39,7 +39,7 @@ const CourseQueue = (() => {
     async function end(p,message,warn=false) {
       if (active!==p) return;
       halt();
-      if (!p.dry && !p.watch) await state('save',null);
+      if (!p.dry && (!p.watch || p.watchHandoff)) await state('save',null);
       ui.finish(message,warn);
     }
     function later(p,ms) {
@@ -58,7 +58,14 @@ const CourseQueue = (() => {
       if (!p.dry && warning) return end(p,warning,true);
       if (p.reload) {
         p.reload=false;
-        if (!await save(p)) return;
+        // Consume the pending refresh before navigating. Only persist a watch
+        // for this one handoff, never while polling or waiting for opening.
+        if (p.watch) {
+          p.watchHandoff=true;
+          if (demo) p.demoRelease=document.querySelector('#courses')?.dataset.release;
+          await state('save',p);
+          if (active!==p || leaving) return;
+        } else if (!await save(p)) return;
         ui.note('正在刷新一次，刷新后自动恢复…');
         location.reload();
         return;
@@ -125,7 +132,7 @@ const CourseQueue = (() => {
     }
     async function start(items,when,dry,reload,watch=false) {
       if (active) return;
-      const p={items,when,dry,watch,nextQuery:0,reload:reload&&!dry&&!watch,category:CoursePicker.category(),
+      const p={items,when,dry,watch,nextQuery:0,reloadAtStart:reload,reload:reload&&!dry,category:CoursePicker.category(),
         results:[],index:0,order:items.map((_,i)=>i),deferredAt:{},due:when,pending:false,paused:false};
       active=p;
       ui.begin(p);
@@ -140,6 +147,12 @@ const CourseQueue = (() => {
           await state('save',null);
           ui.finish('已离开原页面，先前的定时任务已停止。',true);
           return;
+        }
+        if (p.watch) {
+          await state('save',null);
+          if (active || leaving || !p.watchHandoff || p.reload || p.pending) return;
+          delete p.watchHandoff;
+          if (demo && p.demoRelease) document.querySelector('#courses').dataset.release=p.demoRelease;
         }
         p.order ??= p.items.map((_,i)=>i);
         p.deferredAt ??= {};

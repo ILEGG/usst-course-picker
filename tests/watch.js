@@ -12,6 +12,7 @@
   const withdraw=()=>{document.querySelectorAll('button.withdraw').forEach(b=>b.click())};
   const run=(target,handler)=>new Promise(done=>CoursePicker.run(target,Date.now(),false,handler||(()=>{}),done));
   try{
+    ui('#reload').checked=false; // keep the page fixtures through repeated monitor runs
     ui('#tryWatch').click();
     ui('#watch').click();
     await sleep(1850);
@@ -48,6 +49,7 @@
     check(clicks()===1 && el('#records').textContent.includes('12101010-10'),'course alone allowed in watch, full first row skipped');
     withdraw();
     ui('#example').click();
+    ui('#reload').checked=false;
     field('category').value='学科基础专业课程';
     field('course').value='12101010';field('section').value='01';field('teacher').value='黄松';
     const from=trace.length;

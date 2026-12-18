@@ -27,6 +27,8 @@
       throw Error('No reload');
     }
     await sleep(8000);
+    check(ui('#reload').checked,'next task still defaults to refresh after scheduled reload');
+    ui('#reload').checked=false; // retain the simulated Friday / Tuesday seat state
     const records=el('#records');
     const classes=[...records.children].map(n=>n.textContent.match(/\d{8}-\d{2}/)?.[0]);
     check(classes.join(',')==='31100120-15,32000120-08,15004980-04','all three exact simulated selections in order after reload');

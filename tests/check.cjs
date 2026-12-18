@@ -15,7 +15,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(),'usst-test-'));
 const html = fs.readFileSync(path.join(here,'demo.html'),'utf8')
   .replace('<meta charset="utf-8">','<meta charset="utf-8"><base href="'+pathToFileURL(here).href+'/">')
   .replace('<script src="panel.js">','<script>const attach=Element.prototype.attachShadow;Element.prototype.attachShadow=function(opts){window.ui=attach.call(this,opts);return window.ui}</script><script src="panel.js">')
-  .replace('</html>','<script>'+fs.readFileSync(path.join(__dirname,personal?'personal.js':process.argv[3]==='queue'?'queue.js':process.argv[3]==='watch'?'watch.js':'scenarios.js'),'utf8')+'</script></html>');
+  .replace('</html>','<script>'+fs.readFileSync(path.join(__dirname,({personal:'personal.js',queue:'queue.js',watch:'watch.js',refresh:'refresh.js'})[process.argv[3]] || 'scenarios.js'),'utf8')+'</script></html>');
 const file = path.join(dir,'test.html');
 fs.writeFileSync(file,html);
 const r = spawnSync(browser,['--headless=new','--no-first-run','--no-default-browser-check',

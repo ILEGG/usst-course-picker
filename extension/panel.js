@@ -53,7 +53,7 @@
     <div id="list"></div>
     <button id="add">＋ 添加课程</button> <button id="example" hidden>演练两门课</button> <button id="three" hidden>演练三类</button> <button id="tryWatch" hidden>演练余量</button>
     <label><input type="checkbox" id="autoFill" checked>自动填入查询词（多门课需要）</label>
-    <label><input type="checkbox" id="reload" checked>到点先刷新一次，恢复清单后再查询</label>
+    <label><input type="checkbox" id="reload" checked>开始选课或监控时先刷新一次，再恢复清单</label>
     <button id="soon" hidden>设为 5 秒后</button>
     <label>开抢时间 · 北京时间<input id="when" type="datetime-local" step="1"></label>
     <button id="readTime">读取页面开抢时间</button>
@@ -74,7 +74,7 @@
   const open = $('#open'), panel = $('section');
   open.onclick = () => {panel.hidden=false;open.hidden=true;if(demo)document.body.classList.add('assistant');};
   $('#hide').onclick = () => {panel.hidden=true;open.hidden=false;if(demo)document.body.classList.remove('assistant');};
-  $('#mode').textContent = (demo ? '离线演练' : '上理工 · 非官方') + (plan?' · 个人版':'') + ' · 0.4.7';
+  $('#mode').textContent = (demo ? '离线演练' : '上理工 · 非官方') + (plan?' · 个人版':'') + ' · 0.4.8';
   const asLocal = t => new Date(t+8*3600000).toISOString().slice(0,19);
   const list=$('#list');
   const fields=['course','category','section','teacher','day','hours'];
@@ -136,7 +136,6 @@
   $('#add').onclick=()=>{addCard();$('#autoFill').checked=true;};
   if (demo) $('#when').value = asLocal(Math.ceil((Date.now()+60000)/60000)*60000);
   if (demo) {
-    $('#reload').checked=false;
     $('#foot').textContent='仅在本机模拟。体育课展开后会从禁选变为选课。仅展示部分教学班，余量和选课结果为模拟数据。';
     $('#example').hidden=$('#three').hidden=false;
     const example=three=>{
@@ -197,7 +196,7 @@
         p.items.forEach(addCard);
         $('#when').value=asLocal(p.when);
         $('#autoFill').checked=p.items[0].autoFill;
-        $('#reload').checked=p.reload;
+        $('#reload').checked=p.reloadAtStart ?? true;
         open.click();
       }
       results.replaceChildren();
@@ -207,7 +206,7 @@
         results.append(row);
       });
       lock(true);
-      show(restored?'已恢复任务…':'正在准备…');
+      show(restored?'刷新完成，已恢复 '+p.items.length+' 门课程。':'正在准备…');
     },
     note:show,
     result(i,msg){
@@ -272,10 +271,11 @@
       const now=Date.now();
       if (slot && now>=slot.end) return show('本轮已结束，未启动监控。','warn');
       const startAt=slot && now<slot.start ? '等本轮开放后开始' : '立即开始';
-      if (!demo && !window.confirm('确认'+startAt+'余量监控？\n'+items.map(describe).join('\n')+
+      const refresh=$('#reload').checked;
+      if (!demo && !window.confirm('确认'+startAt+'余量监控？'+(refresh?'开始时先刷新一次。':'直接查询。')+'\n'+items.map(describe).join('\n')+
         '\n\n整个清单每秒最多查询一门，空白条件不限。每门自动点击第一个符合条件且有余量的班，最多点击一次。'+
-        '\n监控独立于定时时间。刷新、离开或点停止可结束。请先确认本轮允许自动查询与选课。')) return;
-      queue.start(items,Math.max(Date.now(),slot?.start||0),false,false,true);
+        '\n监控独立于定时时间。手动刷新、离开或点停止可结束。请先确认本轮允许自动查询与选课。')) return;
+      queue.start(items,Math.max(Date.now(),slot?.start||0),false,refresh,true);
       return;
     }
     const when=dry ? Date.now() : Date.parse(time+'+08:00');

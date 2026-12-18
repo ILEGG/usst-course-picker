@@ -76,6 +76,7 @@
     await sleep(5000);
     check(el('#count').textContent==='查询 0 次 · 选课 0 次','cancel');
     check(!el('#keyword').value,'no fill before deadline');
+    uiEl('#reload').checked=false; // exercise the explicit no-reload option
     uiEl('#soon').click();
     uiEl('#start').click();
     await sleep(8000);

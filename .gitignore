@@ -19,3 +19,4 @@
 *.log
 .env*
 node_modules/
+!/AGENTS.md
