@@ -20,7 +20,7 @@ try {
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,(Join-Path $out $entry.Name),$true)
     }
 } finally { $zip.Dispose() }
-foreach($file in 'manifest.json','demo.html','demo.js','popup.html','engine.js','queue.js','worker.js','panel.js') {
+foreach($file in 'manifest.json','demo.html','demo.js','popup.html','engine.js','queue.js','worker.js','exchange.js','panel.js') {
     Copy-Item -LiteralPath (Join-Path $root "extension\$file") -Destination $assets -Force
 }
 $flags=@('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001','/r:System.Windows.Forms.dll','/r:System.Drawing.dll',"/r:$out\Microsoft.Web.WebView2.Core.dll","/r:$out\Microsoft.Web.WebView2.WinForms.dll","/out:$out\准点选课.exe")
@@ -44,10 +44,10 @@ if($Check) {
     $json=Get-Content -LiteralPath $manifest -Raw -Encoding utf8 | ConvertFrom-Json
     $json.content_scripts[0].matches=@('https://course-sandbox.test/test.html')
     [IO.File]::WriteAllText($manifest,($json | ConvertTo-Json -Depth 9),$utf8)
-    $html=[IO.File]::ReadAllText((Join-Path $assets 'demo.html')) -replace '<script src="(engine|queue|panel).js"></script>',''
+    $html=[IO.File]::ReadAllText((Join-Path $assets 'demo.html')) -replace '<script src="(engine|queue|exchange|panel).js"></script>',''
     [IO.File]::WriteAllText((Join-Path $assets 'test.html'),$html,$utf8)
     $test=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'check.js'))
-    $code=$code.Replace('  queue.restore();','  queue.restore().then(()=>{'+$test+'});')
+    $code=$code.Replace('  queue.restore().then(()=>{','  queue.restore().then(()=>{'+$test+[Environment]::NewLine)
 }
 [IO.File]::WriteAllText($panel,$code,$utf8)
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" @flags "$PSScriptRoot\CourseWindow.cs" "$PSScriptRoot\SavedLogin.cs"

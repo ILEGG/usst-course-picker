@@ -226,7 +226,27 @@ const CoursePicker = (() => {
     return true;
   }
 
-  function run(target, when, dry, report, done, beforeClick, canDefer=false, paceQuery=null) {
+  // Exchanges require a unique row, a complete class ID, and an explicit
+  // course status. Never infer withdrawal from a row disappearing.
+  function exchangeRow(target) {
+    if (category()!==target.category) return null;
+    const {titles,rows,enrolled}=inspect(target);
+    if (titles.length!==1 || rows.length!==1) return null;
+    const h=titles[0], item=rows[0];
+    const id=classId(item.section);
+    if (!id || id[1]!==target.course || id[2]!==target.section ||
+        ![item.teacher,item.time].every(v=>v && !/加载中|^[-—.…]+$/.test(v))) return null;
+    const button=item.actions.length===1 ? item.actions[0] : null;
+    const action=button && available(button) ? label(button) : '';
+    const chosen=selected(h), unchosen=/状态:?未选/.test(label(h)) && !enrolled;
+    const seats=find(item.r,'.rsxx')[0] || column(item.r,/^已选(?:人数)?\/容量$/);
+    return {section:item.section,teacher:item.teacher,time:item.time,
+      name:courseId(h.innerText)?.[2]||target.course,chosen,unchosen,button,
+      canDrop:chosen && ['退选','退课'].includes(action),
+      canAdd:action==='选课' && !capacity(item.r),action,
+      seats:seats ? label(seats) : '',warning:capacity(item.r)};
+  }
+  function run(target, when, dry, report, done, beforeClick, canDefer=false, paceQuery=null, exchange=null) {
     let timer, finished = false, queried = false, expanded = false, clickedAt = 0;
     const watch=!!paceQuery && !dry;
     let submittedSection='', awaitingList=false, listObserver;
@@ -414,7 +434,7 @@ const CoursePicker = (() => {
             return 80;
           }
         }
-        if(watch) {
+        if(watch || exchange) {
           const delay=paceQuery();
           if(delay>0) return delay;
           observeList();
@@ -436,6 +456,14 @@ const CoursePicker = (() => {
           note(expand(titles[0]) ? '已尝试展开，等待教学班…' : '请手动展开目标课程，正在等待教学班…');
         }
         return 150;
+      }
+      if (dry && exchange) {
+        if (!exchangeRow(target)) {
+          note('等待唯一教学班的教师、时间和班号…');
+          return 150;
+        }
+        exchange();
+        return stop('已定位教学班。');
       }
       const {actions,r,section} = openRow || rows[0];
       const summary = clean(r.innerText).slice(0,140);
@@ -497,5 +525,5 @@ const CoursePicker = (() => {
     timer = setTimeout(tick,0);
     return cancel;
   }
-  return {clean,run,inspect,diagnose,category,categories,period,timeWarning,fitsTime,loginExpired};
+  return {clean,run,inspect,diagnose,category,categories,period,timeWarning,fitsTime,loginExpired,frequencyWarning,exchangeRow};
 })();

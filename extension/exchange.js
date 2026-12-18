@@ -1,0 +1,253 @@
+// Separate, non-persistent exchange. No queue restoration or implicit fallback.
+const CourseExchange=(()=>{
+  const C=CoursePicker;
+  const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const describe=row=>[row.name,row.section,row.teacher,row.time,row.seats].filter(Boolean).join(' · ');
+  const identity=row=>JSON.stringify([row.section,row.name,row.teacher,row.time]);
+  const term=row=>row.section.match(/^\(([^)]+)\)-/)?.[1]||'';
+  function mount(root,demo){
+    const $=s=>root.querySelector(s);
+    const view=$('#swapView'), pick=$('#pickView'), statusId='#swapStatus';
+    const box=(id,title)=>`<fieldset id="${id}">
+      <legend>${title}</legend>
+      <label class="kind">分类<select aria-label="${title}分类"></select></label>
+      <div class="row">
+        <label>课程代码<input class="code" autocomplete="off" placeholder="如 12101010"></label>
+        <label>教学班尾号<input class="num" autocomplete="off" placeholder="如 06" inputmode="numeric"></label>
+      </div><div class="detail"></div></fieldset>`;
+    view.innerHTML=`
+      <style>
+      #swapView fieldset{min-width:0;margin:12px 0 0;border:1px solid #d6e2f0;padding:6px 12px 11px;border-radius:12px}
+      #swapView legend{padding:0 6px;font-weight:700;color:#255ab2}
+      #swapView #toClass legend{color:#00705a}
+      #swapView label{margin-top:4px}
+      #swapView .kind{display:flex;align-items:center;gap:10px}
+      #swapView .kind select{flex:1;margin:0}
+      #swapView .row label:first-child{flex:1.4}
+      #swapView input,#swapView select{padding:7px 8px}
+      #swapView .detail{font-size:13px;color:#254c71;overflow-wrap:anywhere}
+      #swapView .detail:not(:empty){padding-top:8px}
+      #swapView .risk{display:flex;gap:8px;font-size:13px;line-height:1.55;margin:11px 0;color:#894114}
+      #swapRisk{width:16px;height:16px;flex:none;accent-color:#1957c7;margin:2px 0}
+      #swapStatus{background:#eff5ff;color:#164880;padding:11px;border-radius:10px;margin:10px 0;font-size:13px;overflow-wrap:anywhere}
+      #swapStatus[data-tone=warn]{background:#fff0df;color:#8c320c}
+      #swapStatus[data-tone=ok]{background:#e6f7f2;color:#00614d}
+      #swapStart{background:#9c371d;color:white;flex:1.65}
+      #swapStop{color:#912915;background:#ffeae6}
+      #swapDemo button{padding:5px 8px;font-size:13px}
+      </style>
+      <p>同课换班填相同课程代码和不同班号。跨课程可分别选择分类。请保留班号前导零。</p>
+      <div id="swapDemo" hidden><button id="swapSame">演练换班</button> <button id="swapAcross">演练跨课</button></div>
+      ${box('fromClass','原班 · 已选')}${box('toClass','目标班 · 待选')}
+      <div id="swapStatus" role="status" aria-live="polite">先检查两班。目标班可选时，自动退原班，确认已退后再选目标班。</div>
+      <label class="risk"><input type="checkbox" id="swapRisk">我同意目标班可选后自动退选原班。新名额可能被抢走，原班也可能无法恢复。</label>
+      <div class="row">
+        <button id="swapCheck">只读检查</button>
+        <button id="swapStart" disabled>开始自动换课</button>
+        <button id="swapStop" hidden>停止换课</button>
+      </div>
+      <p>等待余量时每秒最多查询一次。退选、选课各最多点击一次。学校的确认框需本人处理，刷新或离开会停止任务。</p>`;
+    let job=null,nextQuery=0;
+    const risk=$('#swapRisk');
+    const status=(msg,tone='')=>{$(statusId).textContent=msg;$(statusId).dataset.tone=tone};
+    const fields=['#fromClass','#toClass'];
+    for(const id of fields){
+      const sel=$(id+' select');
+      sel.add(new Option('选择分类',''));
+      for(const title of C.categories)sel.add(new Option(title,title));
+    }
+    function reset(){
+      risk.checked=false;
+      $('#swapStart').disabled=true;
+      for(const id of fields)$(id+' .detail').textContent='';
+      status('请核对两班。只读检查不会点击退选或选课。');
+    }
+    view.oninput=e=>{if(e.target!==risk && !job)reset()};
+    risk.onchange=()=>{$('#swapStart').disabled=!!job || !risk.checked};
+    function tab(swap){
+      if(job || $('#swapTab').disabled)return;
+      pick.hidden=swap; view.hidden=!swap;
+      $('#pickTab').setAttribute('aria-pressed',String(!swap));
+      $('#swapTab').setAttribute('aria-pressed',String(swap));
+      if(!swap){risk.checked=false;$('#swapStart').disabled=true;}
+      $('section').scrollTop=0;
+    }
+    $('#swapTab').onclick=()=>tab(true);
+    $('#pickTab').onclick=()=>tab(false);
+    function lock(on){
+      $('#pickTab').disabled=on;
+      for(const el of view.querySelectorAll('input,select,#swapDemo button'))el.disabled=on;
+      $('#swapCheck').hidden=$('#swapStart').hidden=on;
+      $('#swapStop').hidden=!on;
+      if(!on){risk.checked=false;$('#swapStart').disabled=true;}
+    }
+    function read(id){
+      const course=C.clean($(id+' .code').value);
+      const section=C.clean($(id+' .num').value);
+      const category=$(id+' select').value;
+      if(!category || !/^[a-zA-Z0-9]+$/.test(course) || !/^\d{2,}$/.test(section))
+        throw Error('请分别选择分类，填写准确课程代码和至少两位班号，如 06。');
+      return {course,section,category,queryInCategory:true,autoFill:true};
+    }
+    function guard(j){
+      if(j!==job || j.cancelled)throw Error('换课已停止。');
+      if(C.frequencyWarning())throw Error('页面提示操作频繁，已停止。');
+      if(C.loginExpired())throw Error('登录已失效，请重新登录并核对已选课程。');
+      if(j.live){
+        const slot=C.period();
+        if(!slot || slot.start!==j.slot?.start || slot.end!==j.slot.end)
+          throw Error('无法确认相同选课轮次，已停止。');
+        const warn=C.timeWarning(Date.now(),slot);
+        if(warn)throw Error(warn);
+      }
+    }
+    const pace=()=>{
+      const now=performance.now();
+      if(now<nextQuery)return Math.ceil(nextQuery-now);
+      nextQuery=now+1000;
+      return 0;
+    };
+    async function lookup(j,i){
+      guard(j);
+      const target=j.pair[i], prefix=i?'目标班':'原班';
+      let found=false;
+      const reason=await new Promise(resolve=>{
+        j.cancel=C.run(target,Date.now(),true,msg=>status(prefix+' · '+msg),
+          msg=>{j.cancel=null;resolve(msg)},null,false,pace,()=>{found=true});
+      });
+      guard(j);
+      if(!found)throw Error(prefix+' · '+reason);
+      const row=C.exchangeRow(target);
+      if(!row)throw Error(prefix+'已变化或无法唯一识别。');
+      if(j.keys[i] && j.keys[i]!==identity(row))throw Error(prefix+'班号、教师或时间发生变化。');
+      j.keys[i]=identity(row);
+      $(fields[i]+' .detail').textContent=describe(row);
+      return row;
+    }
+    function current(j,i){
+      guard(j);
+      const row=C.exchangeRow(j.pair[i]);
+      if(!row || j.keys[i]!==identity(row))throw Error('教学班已变化，停止换课。');
+      return row;
+    }
+    async function waitState(j,i,selected){
+      const deadline=performance.now()+20000;
+      while(performance.now()<deadline){
+        guard(j);
+        const row=C.exchangeRow(j.pair[i]);
+        if(row && identity(row)===j.keys[i] &&
+           (selected ? row.canDrop : row.unchosen && row.action==='选课')) return;
+        await sleep(200);
+      }
+      throw Error(selected?'未确认新班已选。':'未确认原班已退。');
+    }
+    async function execute(j){
+      const [from,to]=j.pair;
+      const same=from.course===to.course;
+      const old=await lookup(j,0);
+      if(!old.canDrop)throw Error('原班未显示已选及可用的退选按钮，已停止。');
+      let target;
+      for(;;){
+        target=await lookup(j,1);
+        if(term(old)!==term(target))throw Error('两班学期不一致，请核对班号。');
+        if(same ? !target.chosen : !target.unchosen)
+          throw Error('目标课程的已选状态与预期不符。');
+        if(target.canAdd)break;
+        if(target.canDrop || (!target.warning && target.action!=='选课'))
+          throw Error('目标班已选或无法确认选课按钮。');
+        const message=target.warning || '目标班当前不可选。';
+        if(!j.live || !/已满|禁选/.test(message))throw Error(message);
+        status('保留原班，等待目标班开放或出现余量…');
+        await sleep(1000);
+      }
+      if(!j.live)return '已匹配原班和目标班，目标班当前有余量。仅检查，未退选或选课。';
+      const checkedAt=performance.now();
+      if(!same)await lookup(j,0);
+      const original=current(j,0);
+      if(!original.canDrop)throw Error('原班已选状态发生变化。');
+      // Both rows are simultaneously visible when swapping sections.
+      if(same && !current(j,1).canAdd)throw Error('目标班已不可选。');
+      if(performance.now()-checkedAt>6000)throw Error('核对原班耗时过长，目标余量可能已变化。');
+      j.stage='dropping';
+      status('已点击退选，等待原班变为未选。若官网要求确认，请自行处理。','warn');
+      original.button.click();
+      await waitState(j,0,false);
+      j.stage='dropped';
+      status('原班已退，正在核对新班…','warn');
+      if(!same)await lookup(j,1);
+      const final=current(j,1);
+      if(!final.unchosen || !final.canAdd)throw Error('新班已满、禁选或余量无法确认。');
+      j.stage='adding';
+      status('已点击选课，等待新班变为已选。若官网要求确认，请自行处理。','warn');
+      final.button.click();
+      await waitState(j,1,true);
+      return '页面显示已换至 '+final.section+'，请在已选列表中复核。';
+    }
+    function stop(){
+      if(!job)return;
+      job.cancelled=true;
+      job.cancel?.();
+    }
+    async function start(live){
+      if(job || view.hidden || $('#swapTab').disabled || (live && !risk.checked))return;
+      let pair;
+      try{
+        pair=fields.map(read);
+        const [a,b]=pair;
+        if(a.course===b.course && (a.section===b.section || a.category!==b.category))
+          throw Error('同一门课换班请选择相同分类、不同班号。');
+      }catch(e){status(e.message,'warn');return}
+      const j=job={live,pair,keys:[],stage:'before',slot:C.period()};
+      for(const id of fields)$(id+' .detail').textContent='';
+      lock(true);
+      try{
+        status(await execute(j),'ok');
+      }catch(e){
+        const impact={
+          before:'未点击退选。',dropping:'已点击退选，结果待核对。不会继续选新班。',
+          dropped:'原班已退，新班未选。请立即手动检查余量。',adding:'原班已退，新班选课结果待核对。'
+        };
+        status(impact[j.stage]+' '+e.message,'warn');
+      }finally{
+        job=null;
+        lock(false);
+        if($('#hide').closest('section').hidden)$('#open').click();
+      }
+    }
+    $('#swapStop').onclick=stop;
+    $('#swapCheck').onclick=()=>start(false);
+    $('#swapStart').onclick=()=>start(true);
+    window.addEventListener('pagehide',stop);
+    document.addEventListener('click',e=>{
+      if(!job || !e.isTrusted || e.composedPath().includes(root))return;
+      const b=e.target.closest?.('button,a,[role=tab],input[type=submit],.btn');
+      if(b && [...C.categories,'退选','退课','选课','查询','重置条件'].includes(C.clean(b.innerText||b.value)))stop();
+    },true);
+    if(demo){
+      $('#swapDemo').hidden=false;
+      function rehearse(across){
+        if(job)return;
+        const lab=document.querySelector('[data-code="12101010"]');
+        if(!lab)return;
+        if(document.querySelector('#records').childElementCount){
+          status('请先点页面上的“重置演练”，再开始换课示例。','warn');return;
+        }
+        document.querySelector('.tabs button').click();
+        const sample=[['12101010','10',0],across?['39850000','03',1]:['12101010','06',0]];
+        sample.forEach(([code,num,index],i)=>{
+          $(fields[i]+' .code').value=code;
+          $(fields[i]+' .num').value=num;
+          $(fields[i]+' select').value=C.categories[index];
+        });
+        const button=lab.querySelector('tbody tr:nth-child(2) button');
+        if(!button || C.clean(button.textContent)!=='选课')return;
+        button.click();
+        reset();
+        status('已模拟选中实验课 10 班。可以先只读检查，再勾选并开始自动换课。');
+      }
+      $('#swapSame').onclick=()=>rehearse(false);
+      $('#swapAcross').onclick=()=>rehearse(true);
+    }
+  }
+  return {mount};
+})();

@@ -45,10 +45,15 @@
     #reload,#autoFill{width:auto;margin:0 6px 0 0;vertical-align:middle;accent-color:#1957c7}
     #soon{padding:0 4px;float:right;background:transparent;font-size:13px}
     #foot{font-size:12px;margin-bottom:0}
+    #modes{background:#edf2fa;display:flex;padding:4px;border-radius:10px;margin-top:12px}
+    #modes button{flex:1;background:transparent;color:#52667f;padding:7px}
+    #modes button[aria-pressed=true]{background:white;color:#174fac;box-shadow:0 1px 4px #12345a1a}
   </style>
   <button id="open">准点选课</button>
   <section hidden>
     <header><strong>准点选课</strong><small id="mode"></small><button id="hide" aria-label="收起">−</button></header>
+    <nav id="modes" aria-label="任务类型"><button id="pickTab" aria-pressed="true">选课与监控</button><button id="swapTab" aria-pressed="false" disabled>换课</button></nav>
+    <div id="pickView">
     <p>每门课可单独指定分类，按清单顺序查询，切换分类至少间隔 1 秒。班号可留空，展开后按老师和时间筛选。</p>
     <div id="list"></div>
     <button id="add">＋ 添加课程</button> <button id="example" hidden>演练两门课</button> <button id="three" hidden>演练三类</button> <button id="tryWatch" hidden>演练余量</button>
@@ -69,12 +74,14 @@
     <p id="watchHint">每秒最多查询一门，按清单轮询。空白条件不限，自动选第一个符合条件且有余量的班。</p>
     <button id="diagnose">只读检查页面</button>
     <p id="foot">请保持本页登录并置于前台。找不到指定分类时跳过该门，每门最多点击一次。</p>
+    </div>
+    <div id="swapView" hidden></div>
   </section>`;
   const $ = s => root.querySelector(s);
   const open = $('#open'), panel = $('section');
   open.onclick = () => {panel.hidden=false;open.hidden=true;if(demo)document.body.classList.add('assistant');};
   $('#hide').onclick = () => {panel.hidden=true;open.hidden=false;if(demo)document.body.classList.remove('assistant');};
-  $('#mode').textContent = (demo ? '离线演练' : '上理工 · 非官方') + (plan?' · 个人版':'') + ' · 0.4.15';
+  $('#mode').textContent = (demo ? '离线演练' : '上理工 · 非官方') + (plan?' · 个人版':'') + ' · 0.4.16';
   const asLocal = t => new Date(t+8*3600000).toISOString().slice(0,19);
   const list=$('#list');
   const fields=['course','category','section','teacher','day','hours'];
@@ -177,6 +184,7 @@
     open.textContent=mode ? '准点选课 · 查看结果' : text.slice(0,20);
   }
   function lock(on) {
+    $('#swapTab').disabled=on;
     root.querySelectorAll('input,select,#list button,#add,#example,#three,#soon,#diagnose,#readTime').forEach(el=>el.disabled=on);
     $('#dry').hidden=$('#start').hidden=on;
     $('#watch').hidden=$('#watchHint').hidden=on;
@@ -252,6 +260,7 @@
   $('#cancel').onclick=queue.cancel;
   $('#next').onclick=()=>{$('#next').hidden=true;queue.resume();};
   function start(dry,watch=false) {
+    if ($('#pickView').hidden) return;
     const items=[],seen=new Set();
     for(const card of list.children){
       const t={autoFill:$('#autoFill').checked};
@@ -314,6 +323,7 @@
   $('#start').onclick=()=>start(false);
   $('#dry').onclick=()=>start(true);
   $('#watch').onclick=()=>start(false,true);
+  CourseExchange.mount(root,demo);
   document.body.append(host);
-  queue.restore();
+  queue.restore().then(()=>{$('#swapTab').disabled=!$('#cancel').hidden;});
 })();
