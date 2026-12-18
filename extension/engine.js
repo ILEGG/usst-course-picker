@@ -152,7 +152,7 @@ const CoursePicker = (() => {
   const categories=['学科基础专业课程','通识课程','体育分项'];
   // Shared by all courses, including separate monitor passes in this document.
   let nextTabClick=0;
-  const tabInterval=2000;
+  const tabInterval=1000;
   function frequencyWarning() {
     return /(?:切换|操作|访问|请求|查询|点击).{0,16}频繁|频繁.{0,10}(?:切换|操作|访问|请求|查询|点击)|请勿快速切换/.test(document.body.innerText);
   }
