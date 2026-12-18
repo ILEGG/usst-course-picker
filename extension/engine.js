@@ -238,12 +238,13 @@ const CoursePicker = (() => {
         ![item.teacher,item.time].every(v=>v && !/加载中|^[-—.…]+$/.test(v))) return null;
     const button=item.actions.length===1 ? item.actions[0] : null;
     const action=button && available(button) ? label(button) : '';
+    const waitingForButton=button && label(button)==='选课' && !action;
     const chosen=selected(h), unchosen=/状态:?未选/.test(label(h)) && !enrolled;
     const seats=find(item.r,'.rsxx')[0] || column(item.r,/^已选(?:人数)?\/容量$/);
     return {section:item.section,teacher:item.teacher,time:item.time,
       name:courseId(h.innerText)?.[2]||target.course,chosen,unchosen,button,
       canDrop:chosen && ['退选','退课'].includes(action),
-      canAdd:action==='选课' && !capacity(item.r),action,
+      canAdd:action==='选课' && !capacity(item.r),action,waitingForButton,
       seats:seats ? label(seats) : '',warning:capacity(item.r)};
   }
   function run(target, when, dry, report, done, beforeClick, canDefer=false, paceQuery=null, exchange=null) {
