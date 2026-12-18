@@ -63,7 +63,7 @@
     const tabTimes=[];
     el('.tabs').addEventListener('click',()=>tabTimes.push(Date.now()),true);
     ui('#dry').click();await sleep(14500);
-    check(tabTimes.length===3 && tabTimes.slice(1).every((at,i)=>at-tabTimes[i]>=5000),'category changes spaced at least five seconds apart');
+    check(tabTimes.length===3 && tabTimes.slice(1).every((at,i)=>at-tabTimes[i]>=3000),'category changes spaced at least three seconds apart');
     check(trace.slice(start).map(r=>r.category).join('/')==='体育分项/学科基础专业课程/通识课程' && clicks()===0,'dry run switches to each category without enrolling');
     const initial=trace.length;
     const sports=el('.tabs button:last-child');

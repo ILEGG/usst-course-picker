@@ -152,7 +152,7 @@ const CoursePicker = (() => {
   const categories=['学科基础专业课程','通识课程','体育分项'];
   // Shared by all courses, including separate monitor passes in this document.
   let nextTabClick=0;
-  const tabInterval=5000;
+  const tabInterval=3000;
   function frequencyWarning() {
     return /(?:切换|操作|访问|请求|查询|点击).{0,16}频繁|频繁.{0,10}(?:切换|操作|访问|请求|查询|点击)|请勿快速切换/.test(document.body.innerText);
   }
@@ -303,9 +303,10 @@ const CoursePicker = (() => {
             confirmed=true;
             note('已确认分类 · '+requested);
           } else {
-            if (!switched && now<nextTabClick) {
-              note('等待分类切换间隔 · '+Math.ceil((nextTabClick-now)/1000)+' 秒');
-              return Math.min(250,nextTabClick-now);
+            const remaining=nextTabClick-performance.now();
+            if (!switched && remaining>0) {
+              note('等待分类切换间隔 · '+Math.ceil(remaining/1000)+' 秒');
+              return Math.min(250,Math.ceil(remaining));
             }
             if (!switchStarted) switchStarted=now;
             if (switched && now-switchStarted>=6000)
@@ -316,8 +317,8 @@ const CoursePicker = (() => {
               switched=true;
               note('正在切换到'+requested+'…');
               switchStarted=Date.now();
-              nextTabClick=switchStarted+tabInterval;
               matches[0].el.click();
+              nextTabClick=performance.now()+tabInterval;
             } else note('等待“'+requested+'”分类可用…');
             return 120;
           }
