@@ -21,6 +21,11 @@ internal sealed class CourseWindow : Form
     readonly Label status = new Label();
     readonly FlowLayoutPanel bar = new FlowLayoutPanel();
     bool closing;
+    bool requestSavedLogin, canRenew, attempted;
+    int credentialEpoch;
+    ulong latestNavigation;
+    DateTime lastAutomatic=DateTime.MinValue;
+    Button settings;
     public int BrowserPid;
 
     [DllImport("user32.dll")]
@@ -31,6 +36,7 @@ internal sealed class CourseWindow : Form
     sealed class LoginFlow
     {
         bool fromCourses, authenticating;
+        public bool FromCourses { get { return fromCourses; } }
         static bool At(string url,string endpoint)
         {
             Uri u;
@@ -115,15 +121,27 @@ internal sealed class CourseWindow : Form
         bar.Padding = new Padding(10,7,10,7);
         bar.BackColor = Color.FromArgb(19,43,74);
         bar.Enabled = false;
-        Add("统一身份认证", delegate { Go(SingleSignOn); }, true);
+        Add("统一身份认证", delegate {
+            canRenew=attempted=false;
+            requestSavedLogin=SavedLogin.Enabled;
+            Go(SingleSignOn);
+        }, true);
         Add("打开自主选课", delegate { Go(SelectUrl); }, true);
+        settings=Add("自动登录设置", delegate {
+            credentialEpoch++;
+            canRenew=requestSavedLogin=attempted=false;
+            if (SavedLogin.Configure(this))
+                status.Text=SavedLogin.Enabled ? "已保存。请点“统一身份认证”使用此账号。":"已清除凭据，当前网页不会自动退出。";
+            settings.Text=SavedLogin.Enabled ? "自动登录 · 已保存" : "自动登录设置";
+        }, false);
+        if (SavedLogin.Enabled) settings.Text="自动登录 · 已保存";
         Add("教务处首页", delegate { Go("https://jwc.usst.edu.cn/"); }, false);
         Add("离线演练", delegate { Demo(); }, false);
         Add("返回", delegate { if (browser.CanGoBack) browser.GoBack(); }, false);
         Add("刷新", delegate { browser.Reload(); }, false);
         Add("操作说明", delegate {
             MessageBox.Show(this,
-                "1. 点“统一身份认证”，核对 HTTPS 域名 ids6.usst.edu.cn 后手动登录。也可以从“教务处首页”点“教务管理系统”。\n\n"+
+                "1. 点“统一身份认证”，核对 HTTPS 域名 ids6.usst.edu.cn。个人电脑可先在“自动登录设置”保存账号。验证码仍需本人处理。\n\n"+
                 "2. 识别到认证后的教务首页时会自动打开自主选课。若未跳转，可点“打开自主选课”。\n\n"+
                 "3. 按优先顺序添加课程。班号、教师可留空，支持星期、时段和指定节次。\n\n"+
                 "4. 核对北京时间和学校规定，再启动。保持窗口打开、网络在线且电脑不休眠。\n\n"+
@@ -150,15 +168,56 @@ internal sealed class CourseWindow : Form
 #endif
     }
 
-    void Add(string text, Action action, bool primary)
+    Button Add(string text, Action action, bool primary)
     {
         var b = new Button { Text=text, AutoSize=true, AutoSizeMode=AutoSizeMode.GrowAndShrink,
             Padding=new Padding(10,5,10,5), FlatStyle=FlatStyle.Flat, ForeColor=Color.White,
             BackColor=primary?Color.FromArgb(28,100,204):Color.FromArgb(39,67,103),
             Cursor=Cursors.Hand };
         b.FlatAppearance.BorderSize=0;
-        b.Click += delegate { action(); };
+        b.Click += delegate {
+            if (text!="自动登录设置") { credentialEpoch++; requestSavedLogin=false; }
+            if (text=="离线演练" || text=="教务处首页" || text=="返回")
+                canRenew=attempted=false;
+            action();
+        };
         bar.Controls.Add(b);
+        return b;
+    }
+
+    bool SameLogin(ulong nav,int epoch) {
+        return !closing && latestNavigation==nav && credentialEpoch==epoch &&
+            SavedLogin.Allowed(browser.CoreWebView2.Source);
+    }
+    async Task TryLogin(ulong nav,int epoch)
+    {
+#if CHECK || LOGIN_CHECK
+        await Task.Delay(1); // Tests never decrypt a user's saved login.
+#else
+        try {
+            await Task.Delay(850);
+            if (!requestSavedLogin || !SameLogin(nav,epoch)) return;
+            requestSavedLogin=false;
+            canRenew=attempted=false;
+            var core=browser.CoreWebView2;
+            status.Text="当前站点    https://ids6.usst.edu.cn    |    如需验证码或页面有提示，请本人完成认证。";
+            if (!SavedLogin.Enabled || await core.ExecuteScriptAsync(SavedLogin.Probe())!="\"ready\"" ||
+                !SameLogin(nav,epoch)) return;
+            if (await core.ExecuteScriptAsync(SavedLogin.Fill(false))!="\"account\"") return;
+            await Task.Delay(1400); // Allow school-provided challenges to appear.
+            if (!SameLogin(nav,epoch) || !SavedLogin.Enabled) return;
+            attempted=true;
+            lastAutomatic=DateTime.UtcNow;
+            string result=await core.ExecuteScriptAsync(SavedLogin.Fill(true));
+            if (SameLogin(nav,epoch)) {
+                if (result!="\"attempted\"") attempted=false;
+                else status.Text="当前站点    https://ids6.usst.edu.cn    |    已尝试登录一次。若未成功，请手动处理，不会自动重试。";
+            }
+        } catch {
+            attempted=canRenew=requestSavedLogin=false;
+            if (!closing) status.Text="自动登录未完成。请手动认证，或在自动登录设置中重新保存。";
+        }
+#endif
     }
 
     void Go(string url) { browser.CoreWebView2.Navigate(url); }
@@ -191,10 +250,17 @@ internal sealed class CourseWindow : Form
             };
             // The SSO page can immediately start another navigation to the same
             // address. Completion of the superseded one must not hide the live origin.
-            ulong latestNavigation = 0;
             var loginFlow=new LoginFlow();
             core.NavigationStarting += delegate(object sender, CoreWebView2NavigationStartingEventArgs e) {
                 latestNavigation=e.NavigationId;
+                if (e.Uri.IndexOf("logout",StringComparison.OrdinalIgnoreCase)>=0 ||
+                    e.Uri.IndexOf("sloginout",StringComparison.OrdinalIgnoreCase)>=0)
+                    requestSavedLogin=attempted=canRenew=false;
+                if (canRenew && loginFlow.FromCourses &&
+                    (e.Uri==SingleSignOn || (!e.IsUserInitiated && SavedLogin.Allowed(e.Uri)))) {
+                    requestSavedLogin=(DateTime.UtcNow-lastAutomatic).TotalSeconds>=60;
+                    canRenew=false;
+                }
                 loginFlow.Starting(e.Uri,e.IsUserInitiated && !e.IsRedirected);
             };
             Action showOrigin = delegate {
@@ -204,17 +270,27 @@ internal sealed class CourseWindow : Form
                         : "当前站点    "+address.GetLeftPart(UriPartial.Authority)+"    |    请核对域名后再登录    ·    关闭窗口即结束本次会话";
             };
             core.SourceChanged += delegate { showOrigin(); };
-            core.NavigationCompleted += delegate(object sender, CoreWebView2NavigationCompletedEventArgs e) {
+            core.NavigationCompleted += async delegate(object sender, CoreWebView2NavigationCompletedEventArgs e) {
                 if (e.NavigationId!=latestNavigation) return;
                 if (e.IsSuccess || e.HttpStatusCode==401) {
                     showOrigin();
                     string next=loginFlow.Completed(core.Source,e.HttpStatusCode);
                     if (next!=null) {
+                        if(next==SingleSignOn) {
+                            requestSavedLogin=canRenew && (DateTime.UtcNow-lastAutomatic).TotalSeconds>=60;
+                            canRenew=false;
+                        } else {
+                            canRenew=(attempted || requestSavedLogin) && SavedLogin.Enabled;
+                            attempted=requestSavedLogin=false;
+                        }
                         status.Text=next==SingleSignOn ? "登录已失效，正在进入学校统一身份认证…" : "已返回教务首页，正在打开自主选课…";
                         Go(next);
                     }
-                    else if (core.Source.StartsWith("https://ids6.usst.edu.cn/authserver/login",StringComparison.Ordinal))
+                    else if (SavedLogin.Allowed(core.Source)) {
                         status.Text="当前站点    https://ids6.usst.edu.cn    |    请按学校要求完成认证，返回后请核对账号及任务。";
+                        if (e.HttpStatusCode==200 && requestSavedLogin) await TryLogin(e.NavigationId,credentialEpoch);
+                        else if (attempted) attempted=false;
+                    }
                 }
                 else if (e.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled)
                     status.Text="页面加载失败（"+e.WebErrorStatus+"）。请检查校园网络或 VPN 后刷新。";
@@ -253,9 +329,11 @@ internal sealed class CourseWindow : Form
             if (outcome!="https://ids6.usst.edu.cn/authserver/login" || !core.DocumentTitle.Contains("统一身份认证") ||
                 !status.Text.Contains("https://ids6.usst.edu.cn"))
                 throw new Exception("最终路径 "+outcome+" / "+status.Text+" / "+diagnostic);
-            File.WriteAllText(Path.Combine(assets,"..","check.log"),"PASS · WebView2 · "+outcome+" · 统一身份认证\n"+diagnostic);
+            var formStatus=await core.ExecuteScriptAsync(SavedLogin.Probe());
+            File.WriteAllText(Path.Combine(assets,"..","check.log"),"PASS · WebView2 · "+outcome+" · 统一身份认证 · "+formStatus+"\n"+diagnostic);
             Close();
 #elif CHECK
+            SavedLogin.Check();
             var flow=new LoginFlow();
             string home=School+"xtgl/index_initMenu.html?layout=default";
             string localLogin=School+"xtgl/login_slogin.html";
@@ -318,7 +396,7 @@ internal sealed class CourseWindow : Form
 #if !CHECK && !LOGIN_CHECK
         if (!closing && e.CloseReason==CloseReason.UserClosing && browser.CoreWebView2!=null &&
             !browser.CoreWebView2.Source.StartsWith("file:",StringComparison.OrdinalIgnoreCase) &&
-            MessageBox.Show(this,"关闭后将停止本窗口中的选课任务并结束本次登录。确定退出？","准点选课",
+            MessageBox.Show(this,"关闭会停止任务并结束窗口会话。已保存的自动登录凭据会保留。确定退出？","准点选课",
             MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) {
             e.Cancel=true;
             return;

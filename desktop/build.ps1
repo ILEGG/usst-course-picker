@@ -25,6 +25,8 @@ foreach($file in 'manifest.json','demo.html','demo.js','popup.html','engine.js',
 }
 $flags=@('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001','/r:System.Windows.Forms.dll','/r:System.Drawing.dll',"/r:$out\Microsoft.Web.WebView2.Core.dll","/r:$out\Microsoft.Web.WebView2.WinForms.dll","/out:$out\准点选课.exe")
 $utf8=[Text.UTF8Encoding]::new($false)
+$flags+=@('/r:System.Security.dll','/r:System.Web.Extensions.dll',"/resource:$PSScriptRoot\login-form.js,LoginForm.js")
+if($Personal){$flags+='/define:PERSONAL'}
 if($LoginCheck){$flags+='/define:LOGIN_CHECK'}
 $panel=Join-Path $assets 'panel.js'
 $code="const desktopPicker=true;"+[Environment]::NewLine+[IO.File]::ReadAllText($panel)
@@ -48,7 +50,7 @@ if($Check) {
     $code=$code.Replace('  queue.restore();','  queue.restore().then(()=>{'+$test+'});')
 }
 [IO.File]::WriteAllText($panel,$code,$utf8)
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" @flags "$PSScriptRoot\CourseWindow.cs"
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" @flags "$PSScriptRoot\CourseWindow.cs" "$PSScriptRoot\SavedLogin.cs"
 if($LASTEXITCODE -ne 0){throw 'Compilation failed'}
 if(!$Check -and !$LoginCheck) {
     $docs=if($Personal){$preset}else{$PSScriptRoot}

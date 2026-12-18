@@ -10,6 +10,9 @@
 !/desktop/build.ps1
 !/desktop/check.js
 !/desktop/CourseWindow.cs
+!/desktop/SavedLogin.cs
+!/desktop/login-form.js
+*.dpapi
 !/desktop/使用说明.txt
 /desktop/personal/
 /tests/personal.js
