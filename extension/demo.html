@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>自主选课 · 离线演练</title>
+<style>
+ *{box-sizing:border-box}
+ [hidden]{display:none!important}
+ body{margin:0;background:#efefef;color:#333;font:14px/1.55 "Microsoft YaHei",Arial,sans-serif}
+ body.assistant{padding-right:414px}
+ button,input{font:inherit;color:inherit}
+ button{background:none;border:none;cursor:pointer}
+ button:disabled{cursor:default}
+ :focus-visible{outline:2px solid #146bba;outline-offset:-2px}
+ header{background:#0583ca;color:white;padding:10px 5%;display:flex;gap:15px;align-items:center;flex-wrap:wrap}
+ header strong{font-size:18px;font-weight:400}
+ header span{padding:1px 9px;border:1px solid #b6e1fa;border-radius:3px;font-size:13px}
+ header a{margin-left:auto;color:white}
+ main{background:white;margin:12px auto;width:94%;padding:16px;min-height:70vh}
+ .filters{border:1px solid #aabfcc;background:linear-gradient(#fff 0,#e8f5fd 50px,#fff 51px)}
+ .top{display:flex;justify-content:center;padding:7px 12px 10px}
+ .top input,.top button,.an button{padding:6px 13px;border:1px solid #ccc;border-radius:3px;background:white}
+ .top input{min-width:50px;width:62%;border-radius:3px 0 0 3px}
+ .top button{white-space:nowrap;margin-left:-1px;border-radius:0 3px 3px 0}
+ #query,.an button{background:#337ab7;border-color:#2e6da4;color:white}
+ #query{border-radius:0}
+ #query:hover,.an button:hover{background:#286090}
+ #more{padding:4px 5%;border-top:1px solid #b6d1df}
+ #more div{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:6px 0}
+ #more b{font-size:13px}
+ #more button{color:#245889;padding:3px 7px}
+ #more button.active{background:#337ab7;color:white;border-radius:2px}
+ #expand{display:block;margin:0 auto;color:#38698c;border:1px solid #8db8d8;border-bottom:0;width:94px;background:linear-gradient(#d7ecfd,#f4fbff)}
+ .info{border:1px solid #c8dde6;margin:12px 0 18px;background:linear-gradient(white,#f8fbfd);border-radius:3px}
+ .summary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px}
+ #period{font-weight:600}
+ .legend{display:flex;gap:12px}
+ .legend span:before{display:inline-block;content:"";margin-right:6px;height:12px;width:28px;border:1px solid #cedde4;background:#d9edf7;vertical-align:middle}
+ .legend span:last-child:before{background:#c5ffc6}
+ .note{padding:0 12px 10px;color:#586877;font-size:13px}
+ .tabs{display:flex;flex-wrap:wrap;background:#f4f4f4;border-top:1px solid #ddd}
+ .tabs button{padding:8px 14px;border-top:3px solid transparent}
+ .tabs .active{font-weight:600;background:white;border-top-color:#efb443;box-shadow:0 0 1px #ccc}
+ .panel{margin:0 0 15px;border:1px solid #cde3ea;border-radius:4px;overflow:hidden}
+ .panel-heading{background:#d9edf7;color:#31708f;cursor:pointer}
+ .panel-title{display:flex;flex-wrap:wrap;gap:5px 24px;align-items:center;position:relative;padding:8px 46px 8px 12px;margin:0;font-size:14px;font-weight:400}
+ .course-name{color:#245f80}
+ .tag{font-size:12px;color:#875318;background:#fff6d8;border:1px solid #e6d4a5;padding:0 4px;border-radius:2px}
+ .expand_close{position:absolute;right:16px;top:50%;transform:translateY(-50%);border:1.5px solid #53859a;height:20px;width:20px;border-radius:50%}
+ .expand_close:after{content:"";display:block;width:8px;height:8px;border:solid #53859a;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:3px auto}
+ .close1:after{transform:rotate(225deg);margin-top:7px}
+ .chosen{background:#c5ffc6}
+ .scroll{overflow:auto}
+ table{width:100%;min-width:880px;border-collapse:collapse;text-align:center;font-size:13px}
+ td,th{padding:15px 5px;border-bottom:1px solid #ddd}
+ th{font-weight:400;vertical-align:bottom;background:#f5f5f5;border-bottom:2px solid #ddd}
+ td.jxbmc,.jsxmzc a{color:#337a9a;white-space:nowrap}
+ .jsxmzc a{text-decoration:none}
+ .an button{white-space:nowrap;padding:6px 11px}
+ .an button.withdraw,.an button.withdraw:hover{background:#d9534f;border-color:#d43f3a}
+ .an button[data-blocked]{background:#eee;border-color:#ccc;color:#666}
+ tbody tr:hover{background:#f7f7f7}
+ .sksj{white-space:nowrap}
+ .college,.mode{max-width:32px}
+ th{line-height:1.4}
+ .scroll{scrollbar-width:thin}
+ td.an,th:last-child{position:sticky;right:0;background:#fff}
+ th:last-child{background:#f5f5f5}
+ #records{padding:10px;background:#f3fbf8;color:#20603c;margin-bottom:12px}
+ #result{color:#20603c;background:#effcf1;margin-bottom:12px;padding:9px 12px;border:1px solid #d1eada}
+ #empty{text-align:center;padding:60px 15px;border:1px solid #d0e6ed;border-top:30px solid #d9edf7}
+ #end{text-align:center;color:#999}
+ #selected{position:fixed;right:0;top:0;height:100vh;width:36px;writing-mode:vertical-rl;letter-spacing:3px;background:#ff9e00;color:white}
+ #selected b{color:#e38600;display:inline-block;background:white;border-radius:20px;padding:5px 2px;writing-mode:horizontal-tb;letter-spacing:0}
+ body.assistant #selected{right:414px}
+ footer{text-align:center;color:#647888;font-size:13px;padding:0 12px 28px}
+ @media(max-width:1480px){main{width:auto;margin:12px 44px 12px 10px;padding:12px}}
+ @media(max-width:1050px){body.assistant{padding-right:402px}body.assistant #selected{display:none}body.assistant main{margin:8px;padding:8px}.top input{flex:1}.panel-title{gap:4px 14px}}
+ @media(max-width:790px){body.assistant{padding:0}body.assistant main{margin-bottom:75vh}}
+</style>
+<header><strong>自主选课</strong><span>离线演练 · 不连接教务系统</span><a href="demo.html" id="restart">重置演练</a></header>
+<main>
+ <section class="filters">
+  <div class="top"><input id="keyword" placeholder="可输入课程号/课程名称/教学班名称/教师姓名查询!" aria-label="模拟查询条件"><button id="query">查询</button><button id="reset">重置条件</button></div>
+  <div id="more" hidden></div><button id="expand" aria-expanded="false">展开</button>
+ </section>
+ <div class="info">
+  <div class="summary"><div id="period"></div><div class="legend"><span>未选</span><span>已选</span></div></div>
+  <div class="note">课程取自不同学期，余量和选课结果仅供演练。标有“模拟排课”的班号和时间未经教务页核实。<br>点课程右侧箭头查看老师和时间。点助手里的“演练三类”，再点“定时选课”，可观察逐门切换分类的过程。</div>
+  <div class="tabs" role="tablist"></div>
+ </div>
+ <div id="result" hidden role="status"></div>
+ <div id="empty" hidden>该类型无可选课程！</div>
+ <div id="courses"></div>
+ <div id="end">…… 已到最后 ……</div>
+</main>
+<button id="selected" aria-label="查看模拟已选课程">选课信息　 已选　<b>0</b></button>
+<footer><span id="count">查询 0 次 · 选课 0 次</span>　·　离线演练，刷新后清空模拟结果</footer>
+<script src="demo.js"></script>
+<script src="engine.js"></script>
+<script src="queue.js"></script>
+<script src="panel.js"></script>
+</html>

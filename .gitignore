@@ -1,0 +1,21 @@
+# Local builds, user exports and temporary browser data
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/desktop/
+!/extension/
+!/tests/
+/desktop/*
+!/desktop/build.ps1
+!/desktop/check.js
+!/desktop/CourseWindow.cs
+!/desktop/使用说明.txt
+!/desktop/personal/
+*.zip
+*.nupkg
+*.dll
+*.exe
+*.log
+.env*
+node_modules/
