@@ -77,6 +77,13 @@
  @media(max-width:1480px){main{width:auto;margin:12px 44px 12px 10px;padding:12px}}
  @media(max-width:1050px){body.assistant{padding-right:402px}body.assistant #selected{display:none}body.assistant main{margin:8px;padding:8px}.top input{flex:1}.panel-title{gap:4px 14px}}
  @media(max-width:790px){body.assistant{padding:0}body.assistant main{margin-bottom:75vh}}
+ #demoPrompt{position:fixed;inset:0;margin:auto;width:min(372px,94vw);height:fit-content;background:white;z-index:10000;
+  border:1px solid #999;border-radius:6px;box-shadow:0 5px 15px #0005;overflow:hidden;color:#785f36}
+ #demoPrompt h3{margin:0;padding:12px;background:#2789dd;color:white;font-size:18px}
+ #demoPrompt p{padding:24px 32px;margin:0}
+ #demoPrompt div{border-top:1px solid #ddd;text-align:right;padding:12px 18px}
+ #demoPrompt button{border:1px solid #bbb;border-radius:3px;background:white;color:#333;padding:7px 14px}
+ #demoPrompt button:first-child{background:#337ab7;border-color:#2e6da4;color:white}
 </style>
 <header><strong>自主选课</strong><span>离线演练 · 不连接教务系统</span><a href="demo.html" id="restart">重置演练</a></header>
 <main>
@@ -87,6 +94,7 @@
  <div class="info">
   <div class="summary"><div id="period"></div><div class="legend"><span>未选</span><span>已选</span></div></div>
   <div class="note">课程取自不同学期，余量和选课结果仅供演练。标有“模拟排课”的班号和时间未经教务页核实。<br>点课程右侧箭头查看老师和时间。点助手里的“演练三类”，再点“定时选课”，可观察逐门切换分类的过程。</div>
+  <label class="note"><input type="checkbox" id="simulateConfirm"> 模拟学校选退课确认框（仅本页）</label>
   <div class="tabs" role="tablist"></div>
  </div>
  <div id="result" hidden role="status"></div>

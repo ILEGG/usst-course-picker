@@ -106,7 +106,7 @@
         btn.textContent='禁选';btn.disabled=true;btn.dataset.blocked='1';
       }
       let line;
-      btn.onclick=()=>{
+      function applyChoice(){
         const result=find('#result');
         result.hidden=false;
         if(btn.textContent==='退选' && line?.isConnected){
@@ -136,6 +136,24 @@
         records.append(line);
         count();
         result.textContent='模拟选课成功 · '+course.name+' · '+id+' 班 · '+teacher;
+      }
+      btn.onclick=()=>{
+        if(find('#demoPrompt'))return;
+        if(!find('#simulateConfirm').checked)return applyChoice();
+        const box=document.createElement('div');
+        box.id='demoPrompt';
+        box.setAttribute('role','dialog');
+        const action=btn.textContent;
+        const question=action==='退选'?'您确定要退掉该课程吗?':'您确定要选择该课程吗？';
+        box.innerHTML='<h3>确认提示</h3><p>'+question+'</p><div><button>确 认</button> <button>取 消</button></div>';
+        const [ok,cancel]=box.querySelectorAll('button');
+        cancel.onclick=()=>box.remove();
+        ok.onclick=()=>{
+          if(!box.isConnected)return;
+          box.remove();
+          if(btn.textContent===action)applyChoice();
+        };
+        document.body.append(box);
       };
     }
     find('#courses').append(panel);

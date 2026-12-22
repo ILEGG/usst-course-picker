@@ -247,7 +247,53 @@ const CoursePicker = (() => {
       canAdd:action==='选课' && !capacity(item.r),action,waitingForButton,
       seats:seats ? label(seats) : '',warning:capacity(item.r)};
   }
+  // The school's confirmation contains no class ID. Only the submitter may
+  // confirm, while it still owns the original row and is polling its result.
+  const dialogSelector='.modal,.modal-content,dialog[open],[role=dialog],[role=alertdialog],.layui-layer,.ui-dialog,.jbox';
+  function dialogs(){
+    const boxes=find(document,dialogSelector);
+    // Bootstrap can give a single dialog multiple matching wrappers.
+    return boxes.filter(box=>!boxes.some(other=>other!==box && other.contains(box)));
+  }
+  let inputRevision=0;
+  for(const type of ['pointerdown','keydown','click','pagehide']){
+    window.addEventListener(type,e=>{if(e.isTrusted)inputRevision++},true);
+  }
+  function confirmationButton(box,drop){
+    if(box.querySelector('input:not([type=hidden]),select,textarea,iframe,[contenteditable],canvas'))return null;
+    const buttons=find(box,controls).filter(b=>!['×','关闭'].includes(label(b)));
+    if(buttons.length!==2 || label(buttons[1])!=='取消' ||
+       !['确认','确定'].includes(label(buttons[0])) || !buttons.every(available))return null;
+    const message=label(box).match(/^×?确认提示(.+?)(?:确认|确定)取消$/)?.[1];
+    const matches=drop ? /^您确定要退掉该课程吗\?$/ :
+      /^(?:您确定要选(?:择)?该课程吗|您确定要选课吗|是否确认选课)\?$/;
+    return message && matches.test(message) ? buttons[0] : null;
+  }
+  function submit(button,verify,started,report){
+    if(dialogs().length)throw Error('已有弹窗，未提交。请先核对页面。');
+    const action=label(button), input=inputRevision, url=location.href;
+    if(!['退选','退课','选课'].includes(action) || !available(button))throw Error('提交按钮已变化。');
+    const deadline=performance.now()+3000;
+    let confirmed=null;
+    started();
+    button.click();
+    return function checkDialog(){
+      const boxes=dialogs();
+      if(!boxes.length)return false;
+      if(confirmed && boxes.length===1 && boxes[0]===confirmed)return true;
+      const ok=boxes.length===1 && confirmationButton(boxes[0],action!=='选课');
+      if(confirmed || !ok || performance.now()>deadline || input!==inputRevision ||
+         location.href!==url || !button.isConnected || label(button)!==action ||
+         !available(button) || !verify())
+        throw Error('未自动确认，请手动核对弹窗与教学班。');
+      confirmed=boxes[0];
+      ok.click();
+      report('已自动确认'+action+'，等待页面更新。');
+      return true;
+    };
+  }
   function run(target, when, dry, report, done, beforeClick, canDefer=false, paceQuery=null, exchange=null) {
+    let checkDialog;
     let timer, finished = false, queried = false, expanded = false, clickedAt = 0;
     const watch=!!paceQuery && !dry;
     let submittedSection='', awaitingList=false, listObserver;
@@ -364,11 +410,14 @@ const CoursePicker = (() => {
       const needsQuery=!queried && target.autoFill!==false && (switched || target.queryInCategory || watch);
       const {titles,rows,enrolled,incomplete,complete,detailsPending} = needsQuery ? {titles:[],rows:[]} : inspect(target);
       if (clickedAt) {
+        if (now - clickedAt > 8000)
+          return stop('已点击一次，结果未确认。请查看教务提示或已选课程。',true);
+        try {
+          if (checkDialog()) return 150;
+        } catch(e) {return stop(e.message,true)}
         const submitted=rows.filter(row=>row.section===submittedSection);
         if (submitted.length===1 && submitted[0].actions.some(isChosen))
           return stop('页面显示已选，请在已选课程中复核。'+(watch?' · '+submittedSection:''));
-        if (now - clickedAt > 8000)
-          return stop('已点击一次，结果未确认。请查看教务提示或已选课程。',true);
         return 250;
       }
       if (enrolled && !dry) return stop('该课程已选，未执行操作。不会自动换班或退选。');
@@ -491,6 +540,7 @@ const CoursePicker = (() => {
         return 150;
       }
       if (dry) return stop('预检匹配，未提交 · ' + summary);
+      if (dialogs().length) return stop('已有弹窗，未提交。请先核对页面。',true);
       if (beforeClick) {
         await beforeClick();
         if (finished) return;
@@ -506,10 +556,21 @@ const CoursePicker = (() => {
           return stop('提交前页面状态发生变化，未点击。',true);
       }
       if (Date.now() - when >= 30000) return stop('页面响应超时，未提交。');
-      submittedSection=section;
-      clickedAt = Date.now();
-      note('已点击一次“选课”，如有确认框请手动处理。');
-      btn.click();
+      const pinned=openRow || rows[0];
+      checkDialog=submit(btn,()=>{
+        const check=inspect(target), current=period();
+        const matches=check.rows.filter(item=>item.section===section);
+        return !finished && category()===initialCategory && !!classId(section) &&
+          !check.enrolled && !check.detailsPending && check.titles.length===1 &&
+          matches.length===1 && matches[0].r===r && matches[0].teacher===pinned.teacher &&
+          matches[0].time===pinned.time && matches[0].actions.length===1 &&
+          matches[0].actions[0]===btn && !capacity(r) && !timeWarning(when,current) &&
+          current?.start===slot?.start && current?.end===slot?.end;
+      },()=>{
+        submittedSection=section;
+        clickedAt=Date.now();
+        note('已点击一次“选课”，等待页面更新。');
+      },note);
       return 200;
     }
     async function tick() {
@@ -526,5 +587,5 @@ const CoursePicker = (() => {
     timer = setTimeout(tick,0);
     return cancel;
   }
-  return {clean,run,inspect,diagnose,category,categories,period,timeWarning,fitsTime,loginExpired,frequencyWarning,exchangeRow};
+  return {clean,run,inspect,diagnose,category,categories,period,timeWarning,fitsTime,loginExpired,frequencyWarning,exchangeRow,submit};
 })();

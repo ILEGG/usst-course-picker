@@ -49,13 +49,13 @@ const CourseExchange=(()=>{
         <div><span id="swapCount"></span><span id="swapTime"></span></div>
       </div>
       <div id="swapStatus" role="status" aria-live="polite">可提前启动监控，开放后自动查询。目标班可选时退原班，确认已退后再选目标班。</div>
-      <label class="risk"><input type="checkbox" id="swapRisk">我同意目标班可选后自动退选原班。新名额可能被抢走，原班也可能无法恢复。</label>
+      <label class="risk"><input type="checkbox" id="swapRisk">我同意目标班可选后自动退旧选新，并自动确认匹配的选退课提示。新名额可能被抢走，原班也可能无法恢复。</label>
       <div class="row">
         <button id="swapCheck">只读检查</button>
         <button id="swapStart" disabled>开始监控并自动换课</button>
         <button id="swapStop" hidden>停止监控</button>
       </div>
-      <p>等待余量时每秒最多查询一次。退选、选课各最多点击一次。学校的确认框需本人处理，刷新或离开会停止任务。</p>`;
+      <p>每秒最多查询一次。退选和选课各提交一次，仅自动确认本次操作触发的标准提示。其他弹窗请手动核对。刷新或离开会停止任务。</p>`;
     let job=null,nextQuery=0,rehearseRelease=false;
     const risk=$('#swapRisk');
     const status=(msg,tone='')=>{$(statusId).textContent=msg;$(statusId).dataset.tone=tone};
@@ -170,10 +170,11 @@ const CourseExchange=(()=>{
       if(!row || j.keys[i]!==identity(row))throw Error('教学班已变化，停止换课。');
       return row;
     }
-    async function waitState(j,i,selected){
+    async function waitState(j,i,selected,checkDialog){
       const deadline=performance.now()+20000;
       while(performance.now()<deadline){
         guard(j);
+        if(checkDialog()){await sleep(150);continue}
         const row=C.exchangeRow(j.pair[i]);
         if(row && identity(row)===j.keys[i] &&
            (selected ? row.canDrop : row.unchosen && row.action==='选课')) return;
@@ -227,22 +228,31 @@ const CourseExchange=(()=>{
       // Both rows are simultaneously visible when swapping sections.
       if(same && !current(j,1).canAdd)throw Error('目标班已不可选。');
       if(performance.now()-checkedAt>6000)throw Error('核对原班耗时过长，目标余量可能已变化。');
-      j.stage='dropping';
-      progress(j,'等待退选结果');
-      status('已点击退选，等待原班变为未选。若官网要求确认，请自行处理。','warn');
-      original.button.click();
-      await waitState(j,0,false);
+      const checkDrop=C.submit(original.button,()=>{
+        const prior=current(j,0);
+        return prior.canDrop && prior.button===original.button &&
+          (!same || current(j,1).canAdd) && performance.now()-checkedAt<=6000;
+      },()=>{
+        j.stage='dropping';
+        progress(j,'等待退选结果');
+        status('已点击退选，等待原班变为未选。','warn');
+      },msg=>status(msg,'warn'));
+      await waitState(j,0,false,checkDrop);
       j.stage='dropped';
       progress(j,'复核目标班');
       status('原班已退，正在核对新班…','warn');
       if(!same)await lookup(j,1);
       const final=current(j,1);
       if(!final.unchosen || !final.canAdd)throw Error('新班已满、禁选或余量无法确认。');
-      j.stage='adding';
-      progress(j,'等待选课结果');
-      status('已点击选课，等待新班变为已选。若官网要求确认，请自行处理。','warn');
-      final.button.click();
-      await waitState(j,1,true);
+      const checkAdd=C.submit(final.button,()=>{
+        const next=current(j,1);
+        return next.unchosen && next.canAdd && next.button===final.button;
+      },()=>{
+        j.stage='adding';
+        progress(j,'等待选课结果');
+        status('已点击选课，等待新班变为已选。','warn');
+      },msg=>status(msg,'warn'));
+      await waitState(j,1,true,checkAdd);
       return '页面显示已换至 '+final.section+'，请在已选列表中复核。';
     }
     function stop(){
@@ -309,7 +319,10 @@ const CourseExchange=(()=>{
         });
         const button=lab.querySelector('tbody tr:nth-child(2) button');
         if(!button || C.clean(button.textContent)!=='选课')return;
-        button.click();
+        const prompt=document.querySelector('#simulateConfirm');
+        const simulate=prompt.checked;
+        prompt.checked=false;
+        try{button.click()}finally{prompt.checked=simulate}
         reset();
         rehearseRelease=wait;
         if(wait)lab.querySelector('tbody .rsxx').textContent='已满';

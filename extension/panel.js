@@ -73,7 +73,7 @@
     <button id="watch">开始余量监控 · 有余量自动选</button>
     <p id="watchHint">每秒最多查询一门，按清单轮询。空白条件不限，自动选第一个符合条件且有余量的班。</p>
     <button id="diagnose">只读检查页面</button>
-    <p id="foot">请保持本页登录并置于前台。找不到指定分类时跳过该门，每门最多点击一次。</p>
+    <p id="foot">请保持本页登录并置于前台。找不到指定分类时跳过该门，每门最多点击一次，自动确认匹配的选课提示。</p>
     </div>
     <div id="swapView" hidden></div>
   </section>`;
@@ -81,7 +81,7 @@
   const open = $('#open'), panel = $('section');
   open.onclick = () => {panel.hidden=false;open.hidden=true;if(demo)document.body.classList.add('assistant');};
   $('#hide').onclick = () => {panel.hidden=true;open.hidden=false;if(demo)document.body.classList.remove('assistant');};
-  $('#mode').textContent = (demo ? '离线演练' : '上理工 · 非官方') + (plan?' · 个人版':'') + ' · 0.4.17';
+  $('#mode').textContent = (demo ? '离线演练' : '上理工 · 非官方') + (plan?' · 个人版':'') + ' · 0.4.18';
   const asLocal = t => new Date(t+8*3600000).toISOString().slice(0,19);
   const list=$('#list');
   const fields=['course','category','section','teacher','day','hours'];
@@ -295,7 +295,7 @@
       const refresh=$('#reload').checked;
       if (!demo && !window.confirm('确认'+startAt+'余量监控？'+(refresh?'开始时先刷新一次。':'直接查询。')+'\n'+items.map(describe).join('\n')+
         '\n\n整个清单每秒最多查询一门，空白条件不限。每门自动点击第一个符合条件且有余量的班，最多点击一次。'+
-        '\n监控独立于定时时间。手动刷新、离开或点停止可结束。请先确认本轮允许自动查询与选课。')) return;
+        '\n助手会自动确认匹配的选课提示。监控独立于定时时间。手动刷新、离开或点停止可结束。请先确认本轮允许自动查询与选课。')) return;
       queue.start(items,Math.max(Date.now(),slot?.start||0),false,refresh,true);
       return;
     }
@@ -306,7 +306,7 @@
     if (!dry && warning) return show(warning,'warn');
     if (!dry && !demo) {
       const details=($('#reload').checked?'先刷新一次':'直接查询')+'\n'+items.map(describe).join('\n');
-      if (!window.confirm('确认在北京时间 '+time.replace('T',' ')+'  依次处理以下课程？每门最多点击一次。\n\n'+details+
+      if (!window.confirm('确认在北京时间 '+time.replace('T',' ')+'  依次处理以下课程？每门最多点击一次，自动确认匹配的选课提示。\n\n'+details+
         '\n\n请核对教务页的筛选条件，并确认本轮允许使用此工具。')) return;
       if (when<=Date.now()) return show('确认时已过设定时间，请重新设置。','warn');
     }

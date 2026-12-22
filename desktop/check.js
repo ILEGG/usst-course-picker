@@ -6,6 +6,7 @@ if (location.hostname==='course-sandbox.test' && performance.getEntriesByType('n
     {course:'39850000',category:'通识课程',section:'',teacher:'陈老师',day:'二',hours:'11-13',autoFill:true}
   ],Date.now()+1100,false,true);
 } else if (location.hostname==='course-sandbox.test') {
+  document.querySelector('#simulateConfirm').checked=true;
   const wait=setInterval(()=>{
     if(document.querySelector('#records').children.length!==3 || !$('#cancel').hidden) return;
     clearInterval(wait);
